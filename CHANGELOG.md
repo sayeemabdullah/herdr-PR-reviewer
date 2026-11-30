@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+- **Fixed: an author asking you for a review again was ignored.** If you had posted a review and the author re-requested you without pushing a new commit, the watcher
+  skipped the PR as "already reviewed", so you had to paste its link. It now notices the re-request and reviews again (it goes to the Inbox, or posts, per your Final word).
+- **Changed: recheck time is in seconds.** `recheckHours` is now `recheckSeconds` (Settings: "Recheck after (seconds)", 30 to 30 days). Configs that still say
+  `recheckHours` keep working and mean the same time. The watcher only looks every "Check every" seconds, so it can't be quicker than that.
+- **Fixed: <kbd>o</kbd> (open in browser) could close PR Panel.** Where there is no browser opener (`xdg-open`), the panel crashed. It now says so and shows the link. <kbd>o</kbd>
+  also says when there is nothing to open, and a key that breaks no longer closes the panel, it shows the error. While a post or an install is running the bottom line now says keys are off.
+- **New: a pinned warning when the panel is out of date.** After an update, the panel you already have open keeps running the old version. A yellow bar now stays on the top line
+  of every screen: "still running the old version, press q and reopen". It appears from the first version that has it, so open the panel once more after this update.
+
 ## 0.10.0
 
 - **New: review a whole stack from one link.** Press <kbd>n</kbd> and paste a stacked pull requests link (`…/stack/123`), or pass it to `src/review.js`. Every open PR in it

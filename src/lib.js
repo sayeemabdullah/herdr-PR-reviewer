@@ -190,7 +190,7 @@ export const DEFAULTS = {
   ],
   instructions: "",
   recheck: false, // look again at PRs you reviewed where the author replied or resolved a comment (no new commit needed)
-  recheckHours: 24, // how long after a review (or the last look) before the PR is looked at again
+  recheckSeconds: 86400, // how long after a review (or the last look) before the PR is looked at again (the old `recheckHours` still works)
   resolveFixed: false, // on a re-review, mark the earlier comments the AI says are now fixed as resolved on GitHub (when you post)
   splitLarge: true, // a PR whose diff is over maxDiffChars is reviewed in several passes, not cut off
   maxParts: 4, // at most this many passes (each one is a full AI run)
@@ -219,6 +219,7 @@ export function loadConfig() {
   }
   const raw = JSON.parse(fs.readFileSync(CONFIG_FILE, "utf8"));
   const cfg = { ...DEFAULTS, ...raw, agent: { ...DEFAULTS.agent, ...(raw.agent ?? {}) } };
+  if (raw.recheckSeconds === undefined && Number.isFinite(raw.recheckHours)) cfg.recheckSeconds = raw.recheckHours * 3600; // config written before seconds
   cfg.repos = (cfg.repos ?? [])
     .map((r) => (typeof r === "string" ? { repo: r } : r))
     .filter((r) => r.repo && !r.repo.startsWith("your-"));
@@ -238,6 +239,7 @@ export function loadConfig() {
 export function settingsFor(cfg, repo) {
   const o = cfg.repos.find((r) => r.repo.toLowerCase() === repo.toLowerCase()) ?? {};
   const { repo: _ignored, ...overrides } = o;
+  if (overrides.recheckSeconds === undefined && Number.isFinite(overrides.recheckHours)) overrides.recheckSeconds = overrides.recheckHours * 3600;
   return { ...cfg, ...overrides, agent: { ...cfg.agent, ...(overrides.agent ?? {}) } };
 }
 
@@ -412,7 +414,21 @@ export function listPRsToReview(cfg) {
     .flatMap(({ repo }) =>
       ghJson(["pr", "list", "--repo", repo, "--state", "open", "--limit", "100", "--json", PR_FIELDS])
         .map((p) => ({ ...p, repo })));
-  return mergePRs(cfg, requested, fromAllRepos);
+  const asked = new Set(requested.map((p) => prKey(p.repo, p.number)));
+  return mergePRs(cfg, requested, fromAllRepos).map((p) => ({ ...p, requested: asked.has(prKey(p.repo, p.number)) }));
+}
+
+/**
+ * Did the author ask `me` for a review again after `sinceISO`? GitHub drops you from the requested list when you post a review, so a PR
+ * that is back on it with no new commit means a re-request. Looks at the PR's review_requested events; false when GitHub can't say.
+ */
+export function reRequestedSince(repo, n, me, sinceISO) {
+  const r = run("gh", ["api", "--paginate", `repos/${repo}/issues/${n}/timeline?per_page=100`, "--jq",
+    `.[] | select(.event == "review_requested" and (.requested_reviewer.login // "" | ascii_downcase) == "${me.toLowerCase()}") | .created_at`],
+  { allowFail: true, timeoutMs: 30000 });
+  if (!r.ok) return false;
+  const since = Date.parse(sinceISO ?? "") || 0;
+  return r.stdout.split("\n").some((t) => Date.parse(t) > since);
 }
 
 export function headSha(repo, n) {
@@ -704,13 +720,13 @@ export function threadActivity(repo, n) {
 }
 
 /**
- * Is it time to look at this reviewed PR again? Only a posted review that wasn't an approval, once `recheckHours` have passed
+ * Is it time to look at this reviewed PR again? Only a posted review that wasn't an approval, once `recheckSeconds` have passed
  * since it was posted or last looked at. `lastLook` is a time in ms (or 0). Pure; the watcher then asks GitHub (threadActivity).
  */
 export function recheckDue(prev, settings, now = Date.now(), lastLook = 0) {
   if (!settings.recheck || prev?.status !== "posted" || prev.event === "APPROVE") return false;
   const since = Math.max(Date.parse(prev.at ?? "") || 0, lastLook);
-  return now - since >= Math.max(1, settings.recheckHours ?? 24) * 3600 * 1000;
+  return now - since >= Math.max(1, settings.recheckSeconds ?? 86400) * 1000;
 }
 
 /**

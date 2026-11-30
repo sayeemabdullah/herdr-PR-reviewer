@@ -152,7 +152,7 @@ It replies with a verdict (**approve**, **request changes** or **comment**), a s
 <details>
 <summary><b>The details</b></summary>
 
-- When you're only a *requested* reviewer, re-reviews stop once you've posted, because GitHub then takes you off the requested list. If the author asks you again, it reviews again. With `recheck` on, it also looks again at PRs you posted on, after `recheckHours`, when the author replied or resolved a comment.
+- When you're only a *requested* reviewer, re-reviews stop once you've posted, because GitHub then takes you off the requested list. If the author asks you again, it reviews again. With `recheck` on, it also looks again at PRs you posted on, after `recheckSeconds` seconds, when the author replied or resolved a comment.
 - On your own PRs, GitHub only allows a comment, so the review is posted as one.
 - Draft PRs wait until they're marked ready for review.
 - A diff over `maxDiffChars` is split into parts of whole files (at most `maxParts`), each reviewed on its own and merged into one review. Each part is a full run, so a big PR costs that many reviews. `"splitLarge": false` goes back to cutting it off.
@@ -386,8 +386,8 @@ All of these go in `config.json`, and the common ones can be changed in [PR Pane
 | `ignoreAuthors` | bots | PR authors to skip |
 | `skipDrafts` | `true` | leave draft PRs alone |
 | `rereviewOnPush` | `true` | review again when new commits are pushed |
-| `recheck` | `false` | off by default. When on, a PR you reviewed is looked at again after `recheckHours` if the author replied to one of your comments or resolved it, even with no new commit. It may then approve. Needs the PR to still be open |
-| `recheckHours` | `24` | how long after posting (or after the last look) before that check. One PR is asked about at most once per this time, and reviewed again only when something changed |
+| `recheck` | `false` | off by default. When on, a PR you reviewed is looked at again after `recheckSeconds` seconds if the author replied to one of your comments or resolved it, even with no new commit. It may then approve. Needs the PR to still be open |
+| `recheckSeconds` | `86400` | seconds after posting (or after the last look) before that check. One PR is asked about at most once per this time, and reviewed again only when something changed |
 
 </details>
 

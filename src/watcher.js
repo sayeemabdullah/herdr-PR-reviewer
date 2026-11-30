@@ -1,7 +1,7 @@
 // Poll loop: reviews the open PRs your config asks for (see listPRsToReview in lib.js).
 import fs from "node:fs";
 import {
-  CONFIG_FILE, HERDR, WATCHER_FILE, getReviewed, headSha, recheckDue, threadActivity, listActiveReviews, listDrafts, listPRsToReview,
+  CONFIG_FILE, HERDR, WATCHER_FILE, currentUser, getReviewed, headSha, reRequestedSince, recheckDue, threadActivity, listActiveReviews, listDrafts, listPRsToReview,
   loadConfig, markReviewed, prKey, reviewPR, run, settingsFor, sleep, writeLauncher,
 } from "./lib.js";
 import { createReporter, releaseAgent, statusFor } from "./agent-status.js";
@@ -10,7 +10,7 @@ import { autoUpdateStep, restartRequested, restartWatcher } from "./update.js";
 writeLauncher();
 
 const MAX_ATTEMPTS = 3;
-const lastLook = new Map(); // PR key → when the recheck last asked GitHub (ms), so one PR is asked about at most once per recheckHours
+const lastLook = new Map(); // PR key → when the recheck last asked GitHub (ms), so one PR is asked about at most once per recheckSeconds
 const PANE = process.env.HERDR_PANE_ID;
 const ts = () => new Date().toLocaleTimeString();
 const log = (...a) => console.log(`[${ts()}]`, ...a);
@@ -113,8 +113,13 @@ while (true) {
       // `sha` keeps the last *successful* review (for follow-ups); failures track failedSha.
       if ((prev.failedSha ?? prev.sha) === sha && (prev.attempts ?? 0) >= MAX_ATTEMPTS) continue;
     } else if (prev) {
-      if (prev.sha === sha) continue;
-      if (!s.rereviewOnPush) continue;
+      if (prev.sha === sha) {
+        // Same commit as the review we posted, but you're on the requested list again: the author asked for another look.
+        let again = false;
+        try { again = pr.requested && prev.status === "posted" && reRequestedSince(pr.repo, pr.number, currentUser(), prev.at); } catch {}
+        if (!again) continue;
+        log(`${key}: you were asked to review again`);
+      } else if (!s.rereviewOnPush) continue;
     }
     jobs.push({ pr, key, sha, prev });
   }
