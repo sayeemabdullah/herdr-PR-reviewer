@@ -213,7 +213,7 @@ function hints(pairs, W) {
 /** The two bottom lines: a message line (prompt / confirm / flash / tip) and key hints. */
 function bottom(pairs, tip, W) {
   let msg;
-  if (busy) msg = paint(` ${busy}`, "cyan", "bold");
+  if (busy) msg = paint(` ${busy}`, "cyan", "bold") + paint("   (keys are off until it finishes; q quits)", "gray");
   else if (confirm) msg = " " + confirm.label + "  " + paint("y", "cyan", "bold") + paint(" yes  ", "gray") + paint("n", "cyan", "bold") + paint(" no", "gray");
   else if (choice) msg = " " + choice.label + "  " + choice.options.map(([k, l]) => paint(k, "cyan", "bold") + " " + l).join("   ") + paint("   esc cancel", "gray");
   else if (input) msg = ` ${paint(input.label, "bold")} ${input.value}${paint("█", "cyan")}` + paint(`   ${input.hint ?? "⏎ save  esc cancel"}`, "gray");
@@ -802,16 +802,27 @@ function renderHelp(W, H) {
   return [...head, ...pad(body, H - head.length - foot.length), ...foot];
 }
 
+/** Set when an update replaced the files on disk after this panel started: it is still running the old code. */
+function staleBanner(W) {
+  const now = installedVersion();
+  if (!RUNNING_VERSION || !now || now === RUNNING_VERSION) return [];
+  const text = ` ⚠ STILL RUNNING THE OLD VERSION ${RUNNING_VERSION}. ${now} is installed. Press q, then open PR Panel again. `;
+  return [paint(fit(text, W) + " ".repeat(Math.max(0, W - vlen(fit(text, W)))), "inv", "yellow", "bold")];
+}
+
 function render() {
   if (suspended) return;
-  const W = out.columns || 80, H = out.rows || 24;
-  const lines = help ? renderHelp(W, H)
+  const W = out.columns || 80, fullH = out.rows || 24;
+  const banner = staleBanner(W); // pinned: always the top line, whatever tab or screen
+  const H = fullH - banner.length;
+  const body = help ? renderHelp(W, H)
     : tab === "inbox" ? renderInbox(W, H)
     : tab === "repos" ? renderRepos(W, H)
     : tab === "settings" ? renderSettings(W, H)
     : tab === "update" ? renderUpdate(W, H)
     : renderHistory(W, H);
-  out.write("\x1b[H" + lines.slice(0, H).map((l) => fit(l, W)).join("\r\n") + "\x1b[J");
+  const lines = [...banner, ...body.slice(0, H)];
+  out.write("\x1b[H" + lines.map((l) => fit(l, W)).join("\r\n") + "\x1b[J");
 }
 
 // ---------- actions ----------
@@ -831,7 +842,16 @@ function saveSettings(change, done = "Saved. The watcher uses it from its next c
 }
 
 function openUrl(url) {
-  spawn(process.platform === "darwin" ? "open" : "xdg-open", [url], { stdio: "ignore", detached: true }).unref();
+  if (!/^https?:\/\//.test(url ?? "")) return setFlash("There is no link to open for that one.", "red");
+  const cmd = process.platform === "darwin" ? "open" : "xdg-open";
+  try {
+    const child = spawn(cmd, [url], { stdio: "ignore", detached: true });
+    child.on("error", () => { setFlash(`Couldn't open the browser (${cmd} not found). The link: ${url}`, "red", 15000); render(); });
+    child.unref();
+    setFlash("Opening in your browser…", "gray", 2000);
+  } catch (e) {
+    setFlash(`Couldn't open the browser: ${e.message}. The link: ${url}`, "red", 15000);
+  }
 }
 
 function pickEditor() {
@@ -1071,7 +1091,7 @@ function onKey(str, key = {}) {
     else if (str === "E") editAll(d);
     else if (str === "p") askPost(d);
     else if (str === "d") askDiscard(d);
-    else if (str === "o") openUrl(d.url);
+    else if (str === "o") openUrl(d.url ?? `https://github.com/${d.repo}/pull/${d.number}`);
     else if (str === "q") quit();
     else if (str === "?") help = true;
     else if (str === "n") askNewReview();
@@ -1089,6 +1109,7 @@ function onKey(str, key = {}) {
   if (tab === "history" && str === "o") {
     const m = /^(.+)#(\d+)$/.exec(historyEntries()[sel.history]?.[0] ?? "");
     if (m) openUrl(`https://github.com/${m[1]}/pull/${m[2]}`);
+    else setFlash("Pick a PR in the list first.", "yellow");
     return render();
   }
 
@@ -1110,7 +1131,7 @@ function onKey(str, key = {}) {
     else if (/^[1-9]$/.test(str ?? "") && drafts[Number(str) - 1]) { sel.inbox = Number(str) - 1; cur = drafts[sel.inbox]; scroll = 0; }
     else if (str === "p" && d) askPost(d);
     else if (str === "d" && d) askDiscard(d);
-    else if (str === "o" && d) openUrl(d.url);
+    else if (str === "o") { if (d) openUrl(d.url); else setFlash("There is no review here to open.", "yellow"); }
     else if (str === "n") askNewReview();
   } else if (tab === "history") {
     if (k === "up" || k === "k") sel.history = Math.max(0, sel.history - 1);
@@ -1122,7 +1143,9 @@ function onKey(str, key = {}) {
 // ---------- main ----------
 
 readline.emitKeypressEvents(process.stdin);
-process.stdin.on("keypress", onKey);
+process.stdin.on("keypress", (str, key) => {
+  try { onKey(str, key); } catch (e) { setFlash(`Something went wrong on that key: ${String(e.message).split("\n")[0]}`, "red", 10000); render(); }
+});
 process.on("exit", () => { if (!suspended) { try { process.stdin.setRawMode(false); } catch {} out.write("\x1b[?25h\x1b[?1049l"); } });
 process.on("SIGTERM", quit);
 process.on("uncaughtException", (e) => { leaveScreen(); console.error(e); process.exit(1); });
@@ -1140,6 +1163,6 @@ let sig = "";
 setInterval(() => {
   let cfg = "";
   try { cfg = String(fs.statSync(CONFIG_FILE).mtimeMs); } catch {}
-  const next = JSON.stringify([listDrafts().map((d) => [d.key, d.createdAt, d.verdict]), listActiveReviews(), watcherRunning(), cfg, Object.keys(getReviewed()).length, listActiveReviews().length ? Math.floor(Date.now() / 1000) : 0]);
+  const next = JSON.stringify([installedVersion(), listDrafts().map((d) => [d.key, d.createdAt, d.verdict]), listActiveReviews(), watcherRunning(), cfg, Object.keys(getReviewed()).length, listActiveReviews().length ? Math.floor(Date.now() / 1000) : 0]);
   if (next !== sig) { sig = next; refresh(); render(); }
 }, 1500);

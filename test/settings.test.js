@@ -183,3 +183,12 @@ test("the example config new installs start from doesn't pin onlyListedRepos, so
   const example = JSON.parse(fs.readFileSync(new URL("../config.example.json", import.meta.url), "utf8"));
   assert.equal("onlyListedRepos" in example, false);
 });
+
+test("recheck time is set in seconds, and replaces an old recheckHours", async () => {
+  const { setValue, effective } = await import("../src/settings.js");
+  assert.equal(effective({ recheckHours: 2 }, "recheckSeconds"), 7200);
+  const raw = setValue({ recheckHours: 2 }, "recheckSeconds", 90);
+  assert.equal(raw.recheckSeconds, 90);
+  assert.equal("recheckHours" in raw, false);
+  assert.equal(effective(setValue({ recheckHours: 2 }, "recheckSeconds", 86400), "recheckSeconds"), 86400); // back to the default
+});

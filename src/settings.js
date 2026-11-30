@@ -30,8 +30,8 @@ export const FIELDS = [
   { key: "repoRules", type: "bool", label: "Repo rules", on: "follow REVIEW.md in the repo", off: "ignore it" },
   { key: "resolveFixed", type: "bool", label: "Resolve fixed", on: "mark fixed comments resolved", off: "leave them open" },
   { key: "recheck", type: "bool", label: "Recheck replies", on: "look again after a while", off: "no" },
-  { key: "recheckHours", type: "number", label: "Recheck after (hours)", min: 1, max: 720,
-    help: "Hours after a posted review before the PR is looked at again. It is reviewed again only if someone replied to or resolved one of your comments, and may then approve." },
+  { key: "recheckSeconds", type: "number", label: "Recheck after (seconds)", min: 30, max: 2592000,
+    help: "Seconds after a posted review before the PR is looked at again (3600 = 1 hour, 86400 = 1 day). The watcher looks every \"Check every\" seconds, so it can't be quicker than that. It is reviewed again only if someone replied to or resolved one of your comments, and may then approve." },
   { key: "rereviewOnPush", type: "bool", label: "Re-review new commits", on: "yes", off: "no" },
   { key: "skipDrafts", type: "bool", label: "Skip draft PRs", on: "yes", off: "no" },
   { key: "instructions", type: "text", label: "Your instructions",
@@ -91,12 +91,14 @@ const getPath = (obj, key) => key.split(".").reduce((o, k) => (o == null ? undef
 
 /** The value in effect: what the file says, else the default. */
 export const effective = (raw, key) => {
+  if (key === "recheckSeconds" && raw.recheckSeconds === undefined && Number.isFinite(raw.recheckHours)) return raw.recheckHours * 3600; // set in hours before
   const v = getPath(raw, key);
   return v !== undefined ? v : getPath(DEFAULTS, key);
 };
 
 /** Set a value; a value equal to the default is removed so the file stays short. Returns raw. */
 export function setValue(raw, key, value) {
+  if (key === "recheckSeconds") delete raw.recheckHours; // the old hours setting would otherwise win when this one is back at its default
   const parts = key.split(".");
   const last = parts.pop();
   const isDefault = JSON.stringify(value) === JSON.stringify(getPath(DEFAULTS, key));

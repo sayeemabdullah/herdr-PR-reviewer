@@ -8,7 +8,7 @@ import test from "node:test";
 // lib.js makes its folders on import, so point it at a throwaway one first.
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "pr-reviewer-test-"));
 process.env.HERDR_PLUGIN_CONFIG_DIR = tmp;
-const { loadConfig, mergePRs, mergeKnownComments, recheckDue, reviewModeFor, summarizeThreads } = await import("../src/lib.js");
+const { loadConfig, mergePRs, mergeKnownComments, recheckDue, reviewModeFor, settingsFor, summarizeThreads } = await import("../src/lib.js");
 
 const writeConfig = (c) => fs.writeFileSync(path.join(tmp, "config.json"), JSON.stringify(c));
 const pr = (repo, number) => ({ repo, number, title: `#${number}` });
@@ -72,17 +72,28 @@ test("with the default and no repos listed, the watcher has nothing to do and sa
 
 test("recheck is off by default, and only posted, non-approving reviews come due after the set hours", () => {
   assert.equal(loadConfig().recheck, false);
-  assert.equal(loadConfig().recheckHours, 24);
+  assert.equal(loadConfig().recheckSeconds, 86400);
   const now = Date.parse("2026-01-10T12:00:00Z");
   const posted = { status: "posted", event: "COMMENT", at: "2026-01-09T10:00:00Z" }; // 26 hours ago
-  const on = { recheck: true, recheckHours: 24 };
-  assert.equal(recheckDue(posted, { recheck: false, recheckHours: 24 }, now), false);
+  const on = { recheck: true, recheckSeconds: 86400 };
+  assert.equal(recheckDue(posted, { recheck: false, recheckSeconds: 86400 }, now), false);
   assert.equal(recheckDue(posted, on, now), true);
-  assert.equal(recheckDue(posted, { ...on, recheckHours: 48 }, now), false);
+  assert.equal(recheckDue(posted, { ...on, recheckSeconds: 172800 }, now), false);
+  assert.equal(recheckDue(posted, { ...on, recheckSeconds: 60 }, now, now - 30_000), false); // seconds work: looked 30s ago, due after 60
+  assert.equal(recheckDue(posted, { ...on, recheckSeconds: 60 }, now, now - 90_000), true);
   assert.equal(recheckDue(posted, on, now, now - 3600_000), false); // we looked an hour ago
   assert.equal(recheckDue({ ...posted, event: "APPROVE" }, on, now), false); // already approved
   assert.equal(recheckDue({ ...posted, status: "drafted" }, on, now), false);
   assert.equal(recheckDue(undefined, on, now), false);
+});
+
+test("a config written with recheckHours still means the same time, in seconds", () => {
+  writeConfig({ recheckHours: 2 });
+  assert.equal(loadConfig().recheckSeconds, 7200);
+  writeConfig({ recheckHours: 2, recheckSeconds: 90 });
+  assert.equal(loadConfig().recheckSeconds, 90);
+  writeConfig({ repos: [{ repo: "o/r", recheckHours: 1 }] });
+  assert.equal(settingsFor(loadConfig(), "o/r").recheckSeconds, 3600);
 });
 
 test("summarizeThreads counts only your threads: resolved, replied-to, still open", () => {
