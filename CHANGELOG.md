@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.9.2
+## 0.10.0
 
 - **New: review a whole stack from one link.** Press <kbd>n</kbd> and paste a stacked pull requests link (`…/stack/123`), or pass it to `src/review.js`. Every open PR in it
   is reviewed one after another, bottom first, each told its place in the stack. Reviews land in the Inbox as drafts.
