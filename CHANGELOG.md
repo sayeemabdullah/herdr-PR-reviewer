@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.10.1
 
 - **Fixed: an author asking you for a review again was ignored.** If you had posted a review and the author re-requested you without pushing a new commit, the watcher
   skipped the PR as "already reviewed", so you had to paste its link. It now notices the re-request and reviews again (it goes to the Inbox, or posts, per your Final word).
