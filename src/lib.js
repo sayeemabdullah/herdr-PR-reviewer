@@ -405,10 +405,37 @@ export function mergePRs(cfg, requested, fromAllRepos) {
 
 const PR_FIELDS = "number,title,url,isDraft,author";
 
+const REQUESTED_QUERY = `query($owner:String!,$name:String!){repository(owner:$owner,name:$name){pullRequests(states:OPEN,first:100,orderBy:{field:UPDATED_AT,direction:DESC}){nodes{number title url isDraft author{login} reviewRequests(first:30){nodes{requestedReviewer{... on User{login}}}}}}}}`;
+
+/**
+ * Open PRs of a repo where `me` is a requested reviewer, asked of GitHub directly. GitHub's search index (used by `gh search prs`)
+ * can be an hour behind, so a fresh request was missed for 30+ minutes. Newest-updated 100 PRs: a new request updates the PR.
+ */
+export function requestedLive(repo, me) {
+  const [owner, name] = repo.split("/");
+  const r = run("gh", ["api", "graphql", "-f", `query=${REQUESTED_QUERY}`, "-F", `owner=${owner}`, "-F", `name=${name}`], { allowFail: true, timeoutMs: 60000 });
+  if (!r.ok) return [];
+  try {
+    const nodes = JSON.parse(r.stdout).data.repository.pullRequests.nodes ?? [];
+    return nodes
+      .filter((p) => (p.reviewRequests?.nodes ?? []).some((x) => (x.requestedReviewer?.login ?? "").toLowerCase() === me.toLowerCase()))
+      .map(({ reviewRequests, ...p }) => ({ ...p, repo }));
+  } catch {
+    return [];
+  }
+}
+
 /** Open PRs to review now: see mergePRs. */
 export function listPRsToReview(cfg) {
-  const requested = ghJson(["search", "prs", "--review-requested=@me", "--state=open", "--limit", "100",
-    "--json", PR_FIELDS + ",repository"]).map((p) => ({ ...p, repo: p.repository.nameWithOwner }));
+  let searched = [];
+  try {
+    searched = ghJson(["search", "prs", "--review-requested=@me", "--state=open", "--limit", "100",
+      "--json", PR_FIELDS + ",repository"]).map((p) => ({ ...p, repo: p.repository.nameWithOwner }));
+  } catch {} // the live lists below still work
+  const me = currentUser();
+  const live = cfg.repos.flatMap(({ repo }) => requestedLive(repo, me));
+  const seenReq = new Set();
+  const requested = [...live, ...searched].filter((p) => !seenReq.has(prKey(p.repo, p.number)) && seenReq.add(prKey(p.repo, p.number)));
   const fromAllRepos = cfg.repos
     .filter((r) => reviewModeFor(cfg, r.repo) === "all")
     .flatMap(({ repo }) =>

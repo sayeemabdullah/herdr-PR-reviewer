@@ -10,7 +10,7 @@ import test from "node:test";
 const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "pr-reviewer-e2e-")));
 process.env.HERDR_PLUGIN_CONFIG_DIR = tmp;
 process.env.HERDR_PLUGIN_STATE_DIR = path.join(tmp, "state");
-const { parseStackUrl, getStack, reviewStack, existingFeedback, PROJECT_URL, getDraft, postStoredDraft, getReviewed, listActiveDetails, listActiveReviews, loadConfig, markReviewed, repoReviewRules, reviewPR, listDrafts, deleteDraft } = await import("../src/lib.js");
+const { listPRsToReview, parseStackUrl, getStack, reviewStack, existingFeedback, PROJECT_URL, getDraft, postStoredDraft, getReviewed, listActiveDetails, listActiveReviews, loadConfig, markReviewed, repoReviewRules, reviewPR, listDrafts, deleteDraft } = await import("../src/lib.js");
 
 // "GitHub": a repo whose PR #1 head is a commit.
 const origin = path.join(tmp, "origin");
@@ -39,6 +39,11 @@ else if (a[0] === "pr" && a[1] === "view") console.log(JSON.stringify({ number: 
 else if (a[0] === "pr" && a[1] === "diff" && a[2] === process.env.BREAK_PR) { process.stderr.write("boom\\n"); process.exit(1); }
 else if (a[0] === "pr" && a[1] === "diff") process.stdout.write(process.env.RISKY ? ${JSON.stringify(DIFF)}.split("src/app.js").join("src/auth/login.js") : process.env.DOCS ? ${JSON.stringify(DIFF)}.split("src/app.js").join("docs/guide.md") : process.env.BIG_DIFF ? ["a", "b", "c"].map((f) => "diff --git a/" + f + ".js b/" + f + ".js\\n--- /dev/null\\n+++ b/" + f + ".js\\n@@ -0,0 +1,2 @@\\n+" + "x".repeat(100) + "\\n+y\\n").join("") : ${JSON.stringify(DIFF)});
 else if (a[0] === "repo" && a[1] === "clone") cp.execFileSync("git", ["clone", "-q", "--no-checkout", ${JSON.stringify(origin)}, a[3]]);
+else if (has("api graphql") && has("name=broken")) process.exit(1);
+else if (has("api graphql")) console.log(JSON.stringify({ data: { repository: { pullRequests: { nodes: [
+  { number: 5, title: "Fresh request", url: "u5", isDraft: false, author: { login: "dev" }, reviewRequests: { nodes: [{ requestedReviewer: { login: "Me" } }, { requestedReviewer: {} }] } },
+  { number: 6, title: "Someone else", url: "u6", isDraft: false, author: { login: "dev" }, reviewRequests: { nodes: [{ requestedReviewer: { login: "other" } }] } },
+  { number: 7, title: "Nobody asked", url: "u7", isDraft: false, author: { login: "dev" }, reviewRequests: { nodes: [] } }] } } } }));
 else if (has("stacks/7")) { if (!has("X-GitHub-Api-Version: 2026-03-10")) process.exit(1); console.log(JSON.stringify({ number: 7, base: { ref: "main" }, pull_requests: [
   { number: 1, title: "Layer one", state: "closed", merged_at: "2026-01-01T00:00:00Z" }, { number: 2, title: "Layer two", state: "open", draft: true }, { number: 3, title: "Layer three", state: "open" }] })); }
 else if (has("stacks/404")) { process.stderr.write("gh: Not Found (HTTP 404)\\n"); process.exit(1); }
@@ -373,4 +378,15 @@ test("review.js: --list prints the open PRs of a stack; a stack that can't be re
   const bad = cli("https://github.com/o/r/stack/404", "--list");
   assert.equal(bad.status, 1);
   assert.match(bad.stderr, /stack 404/i);
+});
+
+test("a PR you were just asked to review is found even when GitHub's search index is behind", () => {
+  // The stub's `gh search prs` answers [] (an index that hasn't caught up); the repo's live list has the request.
+  const got = listPRsToReview({ ...loadConfig(), repos: [{ repo: "o/r" }], onlyListedRepos: true, ignoreRepos: [] });
+  assert.deepEqual(got.map((p) => [p.repo, p.number, p.requested]), [["o/r", 5, true]]);
+});
+
+test("a repo that can't be listed live doesn't stop the round", () => {
+  const got = listPRsToReview({ ...loadConfig(), repos: [{ repo: "o/r" }, { repo: "o/broken" }], onlyListedRepos: true, ignoreRepos: [] });
+  assert.deepEqual(got.map((p) => p.number), [5]);
 });
