@@ -5,6 +5,8 @@
 - **Fixed: a PR you were just asked to review could wait half an hour or more.** The watcher found requests with GitHub's search, whose index can run an hour behind: a new request was
   missing and one you had already answered still showed. It now also asks GitHub directly for the newest 100 open PRs of each watched repo, so a request is seen on the next check
   (every "Check every" seconds). Search still runs too, for repos you haven't listed.
+- **Fixed: <kbd>n</kbd> (review a link) did nothing on most tabs.** It only worked in the Inbox, so pressing it on Repos, Settings, History or Update seemed dead. It now works on every
+  tab, and the bottom line lists it everywhere.
 
 ## 0.10.1
 
