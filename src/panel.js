@@ -223,7 +223,7 @@ function bottom(pairs, tip, W) {
   return [rule(W), msg, keys];
 }
 
-const GLOBAL_KEYS = [["tab", "next tab"], ["?", "help"], ["q", "quit"]];
+const GLOBAL_KEYS = [["n", "review a link"], ["tab", "next tab"], ["?", "help"], ["q", "quit"]];
 
 // ---------- Inbox ----------
 
@@ -249,8 +249,8 @@ function renderInbox(W, H) {
   if (cur) return renderDetail(W, H);
   const head = tabStrip(W);
   const pairs = drafts.length
-    ? [["↑↓", "move"], ["⏎", "open"], ["p", "post"], ["d", "discard"], ["o", "browser"], ["n", "review a link"], ...GLOBAL_KEYS]
-    : [["n", "review a link"], ["r", "repos"], ["s", "settings"], ...GLOBAL_KEYS];
+    ? [["↑↓", "move"], ["⏎", "open"], ["p", "post"], ["d", "discard"], ["o", "browser"], ...GLOBAL_KEYS]
+    : [["r", "repos"], ["s", "settings"], ...GLOBAL_KEYS];
   const foot = bottom(pairs, drafts.length ? "Open a review to read it, change it, then post it, or discard it." : "", W);
   const bodyH = H - head.length - foot.length;
   const body = [];
@@ -1114,6 +1114,7 @@ function onKey(str, key = {}) {
   }
 
   // Keys shared by the tab views.
+  if (str === "n") { askNewReview(); return render(); } // on every tab, not only the Inbox
   if (str === "q") return quit();
   if (str === "?") { help = true; return render(); }
   if (k === "escape") { goTab("inbox"); return render(); }
@@ -1132,7 +1133,6 @@ function onKey(str, key = {}) {
     else if (str === "p" && d) askPost(d);
     else if (str === "d" && d) askDiscard(d);
     else if (str === "o") { if (d) openUrl(d.url); else setFlash("There is no review here to open.", "yellow"); }
-    else if (str === "n") askNewReview();
   } else if (tab === "history") {
     if (k === "up" || k === "k") sel.history = Math.max(0, sel.history - 1);
     else if (k === "down" || k === "j") sel.history = Math.min(Math.max(0, historyEntries().length - 1), sel.history + 1);

@@ -253,7 +253,7 @@ Each review is checked against GitHub:
 | <kbd>p</kbd> | post the selected review (asks first) |
 | <kbd>d</kbd> | discard it. Nothing goes to GitHub |
 | <kbd>o</kbd> | open the PR in your browser |
-| <kbd>n</kbd> | review any PR now: paste its link, or a [stack](#stacked-pull-requests) link. It runs in the background |
+| <kbd>n</kbd> | review any PR now: paste its link, or a [stack](#stacked-pull-requests) link. It runs in the background. Works on every tab |
 | <kbd>q</kbd> | quit |
 
 </details>
