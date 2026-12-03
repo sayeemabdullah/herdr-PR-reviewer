@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.10.2
 
 - **Fixed: a PR you were just asked to review could wait half an hour or more.** The watcher found requests with GitHub's search, whose index can run an hour behind: a new request was
   missing and one you had already answered still showed. It now also asks GitHub directly for the newest 100 open PRs of each watched repo, so a request is seen on the next check
