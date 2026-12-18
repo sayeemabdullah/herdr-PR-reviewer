@@ -1,9 +1,10 @@
 # Changelog
 
-## Unreleased
+## 0.11.0
 
 - **New: turn reviewing off and on.** Press <kbd>w</kbd> in PR Panel (any tab), or Settings → **Reviewing**. While paused the watcher keeps running but starts no new reviews, and the top line shows `⏸ paused`. Reviews already in the Inbox stay. `enabled` also works on one repo.
 - **New: a daily limit.** `maxReviewsPerDay` (Settings → **Most reviews a day**, `0` = no limit) caps how many reviews the watcher starts per local day. PRs over the limit wait until tomorrow. Reviews you start yourself don't count. The top line shows `3/10 today`.
+- **Changed: CI no longer runs the macOS test job.** GitHub's macOS runners never started it. Tests still run on Linux with Node 22 and 24.
 
 ## 0.10.2
 
