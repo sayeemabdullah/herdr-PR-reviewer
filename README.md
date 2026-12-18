@@ -253,6 +253,7 @@ Each review is checked against GitHub:
 | <kbd>p</kbd> | post the selected review (asks first) |
 | <kbd>d</kbd> | discard it. Nothing goes to GitHub |
 | <kbd>o</kbd> | open the PR in your browser |
+| <kbd>w</kbd> | pause or resume reviewing (the top line shows `⏸ paused` while it's off). Works on every tab |
 | <kbd>n</kbd> | review any PR now: paste its link, or a [stack](#stacked-pull-requests) link. It runs in the background. Works on every tab |
 | <kbd>q</kbd> | quit |
 
@@ -423,6 +424,8 @@ All of these go in `config.json`, and the common ones can be changed in [PR Pane
 | `minSeverity` | `"nit"` | hide comments below this level: `"nit"` shows all, `"important"` hides nits, `"blocker"` keeps only what must be fixed |
 | `repoRules` | `true` | also follow the repo's own `REVIEW.md` (see [Review rules in the repo](#review-rules-in-the-repo)) |
 | `maxDiffChars` | `150000` | the most diff one run reads. A longer diff is split into parts (`splitLarge`); with `splitLarge` off it is cut off (with `readCode`, the AI can still open the files) |
+| `enabled` | `true` | `false` pauses the watcher: it keeps running but starts no new reviews (reviews already in the inbox stay). Press <kbd>w</kbd> in PR Panel to switch it, or use Settings → **Reviewing**. Also works on one repo |
+| `maxReviewsPerDay` | `0` | the most reviews the watcher starts in a day (your local time, resets at midnight). `0` = no limit. PRs over the limit wait for the next day. Reviews you start yourself (a link, or History) don't count. The panel shows `3/10 today` |
 | `pollSeconds` | `180` | how often it checks GitHub |
 | `maxParallel` | `2` | how many PRs are reviewed at once |
 

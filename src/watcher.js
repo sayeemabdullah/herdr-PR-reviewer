@@ -2,7 +2,7 @@
 import fs from "node:fs";
 import {
   CONFIG_FILE, HERDR, WATCHER_FILE, currentUser, getReviewed, headSha, reRequestedSince, recheckDue, threadActivity, listActiveReviews, listDrafts, listPRsToReview,
-  loadConfig, markReviewed, prKey, reviewPR, run, settingsFor, sleep, writeLauncher,
+  countReview, limitReached, loadConfig, markReviewed, prKey, reviewPR, run, settingsFor, sleep, writeLauncher,
 } from "./lib.js";
 import { createReporter, releaseAgent, statusFor } from "./agent-status.js";
 import { autoUpdateStep, restartRequested, restartWatcher } from "./update.js";
@@ -80,6 +80,13 @@ while (true) {
   if (["notified", "updated"].includes(update) || update.startsWith("failed")) log(`update: ${update}`);
   restartIfUpdated();
 
+  if (!cfg.enabled) {
+    log("Reviewing is paused (Settings → Reviewing). Nothing new is reviewed until you turn it on.");
+    showInbox();
+    await wait(10_000);
+    continue;
+  }
+
   if (cfg.missing) {
     log("No repos to watch yet. Open PR Panel, go to Repos (r) and press a to add one.");
     await wait(30_000);
@@ -98,6 +105,7 @@ while (true) {
   for (const pr of prs) {
     const s = settingsFor(cfg, pr.repo);
     const key = prKey(pr.repo, pr.number);
+    if (s.enabled === false) continue;
     if (s.skipDrafts && pr.isDraft) continue;
     if (s.ignoreAuthors.includes(pr.author?.login ?? "")) continue;
 
@@ -131,7 +139,7 @@ while (true) {
     if (!m || jobs.some((j) => j.key === key)) continue;
     const [, repo, num] = m;
     const s = settingsFor(cfg, repo);
-    if (cfg.ignoreRepos.some((r) => r.toLowerCase() === repo) || !recheckDue(prev, s, Date.now(), lastLook.get(key) ?? 0)) continue;
+    if (s.enabled === false || cfg.ignoreRepos.some((r) => r.toLowerCase() === repo) || !recheckDue(prev, s, Date.now(), lastLook.get(key) ?? 0)) continue;
     lastLook.set(key, Date.now());
     const t = threadActivity(repo, num);
     if (!t) continue;
@@ -146,6 +154,7 @@ while (true) {
   // Run them, up to maxParallel at a time, so one slow review doesn't hold up the rest.
   const runJob = async ({ pr, key, sha, prev, recheck }) => {
     const tag = (...a) => log(`[${key}]`, ...a);
+    countReview();
     tag(recheck ? "rechecking: the author replied or resolved a comment" : `reviewing "${pr.title}"`);
     setTimeout(reportStatus, 200); // the review's lock file exists by now → "working"
     try {
@@ -162,7 +171,10 @@ while (true) {
   };
   const queue = [...jobs];
   const workers = Array.from({ length: Math.max(1, Math.min(cfg.maxParallel ?? 2, queue.length)) }, async () => {
-    while (queue.length) await runJob(queue.shift());
+    while (queue.length) {
+      if (limitReached(loadConfig())) { log(`Daily limit reached (${cfg.maxReviewsPerDay}): ${queue.length} PR(s) wait until tomorrow or a higher limit.`); break; }
+      await runJob(queue.shift());
+    }
   });
   await Promise.all(workers);
   showInbox();

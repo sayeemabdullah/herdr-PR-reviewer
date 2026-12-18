@@ -192,3 +192,28 @@ test("recheck time is set in seconds, and replaces an old recheckHours", async (
   assert.equal("recheckHours" in raw, false);
   assert.equal(effective(setValue({ recheckHours: 2 }, "recheckSeconds", 86400), "recheckSeconds"), 86400); // back to the default
 });
+
+test("reviewing can be paused and the daily limit is counted per day", async () => {
+  const L = await import("../src/lib.js");
+  const raw = S.readRaw();
+  assert.equal(S.effective(raw, "enabled"), true);
+  assert.equal(S.effective(raw, "maxReviewsPerDay"), 0);
+  S.setValue(raw, "enabled", false);
+  S.setValue(raw, "maxReviewsPerDay", 2);
+  S.writeRaw(raw);
+  const cfg = L.loadConfig();
+  assert.equal(cfg.enabled, false);
+  assert.equal(L.settingsFor({ ...cfg, repos: [{ repo: "o/r", enabled: true }] }, "o/r").enabled, true);
+  const day = new Date(2030, 0, 5, 10);
+  assert.equal(L.limitReached(cfg, day), false);
+  L.countReview(day);
+  L.countReview(day);
+  assert.equal(L.reviewsToday(day), 2);
+  assert.equal(L.limitReached(cfg, day), true);
+  assert.equal(L.limitReached(cfg, new Date(2030, 0, 6, 0, 1)), false); // a new day starts at zero
+  assert.equal(L.limitReached({ ...cfg, maxReviewsPerDay: 0 }, day), false); // 0 = no limit
+  S.setValue(raw, "enabled", true);
+  S.setValue(raw, "maxReviewsPerDay", 0);
+  assert.equal(raw.enabled, undefined);
+  assert.equal(raw.maxReviewsPerDay, undefined);
+});
