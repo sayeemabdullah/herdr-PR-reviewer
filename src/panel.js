@@ -10,7 +10,7 @@ import os from "node:os";
 import path from "node:path";
 import readline from "node:readline";
 import {
-  CONFIG_FILE, HERDR, ROOT, deleteDraft, formatDuration, getReviewed, listActiveDetails, listActiveReviews, listDrafts, loadConfig, markReviewed,
+  CONFIG_FILE, HERDR, ROOT, deleteDraft, formatDuration, getReviewed, listActiveDetails, listActiveReviews, listDrafts, loadConfig, markReviewed, reviewsToday,
   parsePRUrl, parseStackUrl, saveDraft, settingsFor, watcherRunning,
 } from "./lib.js";
 import { cannotUpdateReason, installedVersion, parseInstallSource, readUpdateState } from "./update.js";
@@ -178,6 +178,12 @@ const moved = (d) => {
 function statusRight() {
   const active = listActiveReviews();
   const parts = [watcherRunning() ? paint("● watching", "green") : paint("○ watcher off", "gray")];
+  const { raw } = readRawSafe();
+  if (raw && effective(raw, "enabled") === false) parts.push(paint("⏸ paused (w)", "yellow", "bold"));
+  else if (raw && effective(raw, "maxReviewsPerDay") > 0) {
+    const max = effective(raw, "maxReviewsPerDay");
+    parts.push(paint(`${reviewsToday()}/${max} today`, reviewsToday() >= max ? "yellow" : "gray"));
+  }
   if (active.length) parts.push(paint(`reviewing ${active.map((k) => k.split("/")[1] ?? k).join(", ")}`, "cyan"));
   return parts.join(paint("  ·  ", "gray")) + " ";
 }
@@ -223,7 +229,7 @@ function bottom(pairs, tip, W) {
   return [rule(W), msg, keys];
 }
 
-const GLOBAL_KEYS = [["n", "review a link"], ["tab", "next tab"], ["?", "help"], ["q", "quit"]];
+const GLOBAL_KEYS = [["n", "review a link"], ["w", "pause/resume"], ["tab", "next tab"], ["?", "help"], ["q", "quit"]];
 
 // ---------- Inbox ----------
 
@@ -1123,6 +1129,12 @@ function onKey(str, key = {}) {
   if (str === "s") { goTab("settings"); return render(); }
   if (str === "h") { goTab("history"); return render(); }
   if (str === "u") { goTab("update"); return render(); }
+  if (str === "w") {
+    const { raw } = readRawSafe();
+    const on = raw ? effective(raw, "enabled") !== false : true;
+    saveSettings((c) => setValue(c, "enabled", !on), on ? "Reviewing paused. Nothing new is reviewed until you press w again." : "Reviewing is on.");
+    return render();
+  }
 
   if (tab === "inbox") {
     const d = drafts[sel.inbox];

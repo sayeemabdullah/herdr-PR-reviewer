@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- **New: turn reviewing off and on.** Press <kbd>w</kbd> in PR Panel (any tab), or Settings → **Reviewing**. While paused the watcher keeps running but starts no new reviews, and the top line shows `⏸ paused`. Reviews already in the Inbox stay. `enabled` also works on one repo.
+- **New: a daily limit.** `maxReviewsPerDay` (Settings → **Most reviews a day**, `0` = no limit) caps how many reviews the watcher starts per local day. PRs over the limit wait until tomorrow. Reviews you start yourself don't count. The top line shows `3/10 today`.
+
 ## 0.10.2
 
 - **Fixed: a PR you were just asked to review could wait half an hour or more.** The watcher found requests with GitHub's search, whose index can run an hour behind: a new request was

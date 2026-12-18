@@ -154,6 +154,8 @@ export function isAlive(pid) {
 // ---------- config ----------
 
 export const DEFAULTS = {
+  enabled: true, // false = the watcher reviews nothing new (reviews already waiting in the inbox stay); also works per repo
+  maxReviewsPerDay: 0, // the watcher starts at most this many reviews a day (local time); 0 = no limit
   repos: [], // per-repo settings, e.g. { "repo": "o/r", "review": "all", "finalWord": false }
   review: "requested", // "requested" = only PRs you're added to as reviewer; "all" = every open PR (set per repo)
   onlyListedRepos: true, // true = only the repos in `repos` are reviewed; false = also any repo where you're a requested reviewer
@@ -231,6 +233,9 @@ export function loadConfig() {
       throw new Error(`${r.repo}: "review" must be "all" or "requested", not ${JSON.stringify(r.review)}`);
     }
   }
+  if (!Number.isInteger(cfg.maxReviewsPerDay) || cfg.maxReviewsPerDay < 0) {
+    throw new Error(`"maxReviewsPerDay" must be a whole number, 0 or more (0 = no limit), not ${JSON.stringify(cfg.maxReviewsPerDay)}`);
+  }
   cfg.missing = cfg.onlyListedRepos && cfg.repos.length === 0;
   return cfg;
 }
@@ -268,6 +273,23 @@ export function formatDuration(sec) {
 
 export const prKey = (repo, n) => `${repo.toLowerCase()}#${n}`;
 const keyFile = (key) => key.replace(/[^a-z0-9._-]/gi, "_") + ".json";
+
+const USAGE_FILE = path.join(STATE_DIR, "usage.json");
+const dayKey = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+
+/** How many reviews the watcher has started today (local time). */
+export function reviewsToday(now = new Date()) {
+  const u = readJson(USAGE_FILE, {});
+  return u.day === dayKey(now) ? Number(u.count) || 0 : 0;
+}
+
+/** Count one started review toward today's limit. */
+export function countReview(now = new Date()) {
+  writeJson(USAGE_FILE, { day: dayKey(now), count: reviewsToday(now) + 1 });
+}
+
+/** True when today's limit (maxReviewsPerDay, 0 = none) is used up. */
+export const limitReached = (cfg, now = new Date()) => cfg.maxReviewsPerDay > 0 && reviewsToday(now) >= cfg.maxReviewsPerDay;
 
 export function getReviewed() {
   return readJson(REVIEWED_FILE, {});
